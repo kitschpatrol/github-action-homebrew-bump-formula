@@ -3,6 +3,7 @@
 require 'formula'
 require 'system_command'
 require 'utils/github'
+require_relative 'lib/bump_pull_requests'
 
 class Object
   def false?
@@ -40,6 +41,53 @@ module Homebrew
     output = `#{ENV["HOMEBREW_BREW_FILE"]} #{args.join(' ')}`.chomp
     odie output if $CHILD_STATUS.exitstatus != 0
     output
+  end
+
+  # Lists a repository's open pull requests, for BumpPullRequests.
+  #
+  # @param repo [String] e.g. `kitschpatrol/homebrew-tap`
+  # @return [Array<Hash>] GitHub REST pull request objects
+  def open_pull_requests(repo)
+    pull_requests = []
+    GitHub::API.paginate_rest("#{GitHub::API_URL}/repos/#{repo}/pulls", additional_query_params: 'state=open') do |page|
+      pull_requests.concat(page)
+    end
+    pull_requests
+  end
+
+  # Closes a bump pull request that a newer one supersedes, then deletes its
+  # branch, for BumpPullRequests. Failures only warn, since the newer pull
+  # request is already open.
+  #
+  # @param repo [String] repository the pull request is in
+  # @param pull_request [Hash] GitHub REST pull request object to close
+  # @param replacement [Hash] GitHub REST pull request object that supersedes it
+  # @return [void]
+  def close_superseded(repo, pull_request, replacement)
+    GitHub.create_issue_comment(repo, pull_request['number'], "Superseded by ##{replacement['number']}.")
+    GitHub::API.open_rest("#{GitHub::API_URL}/repos/#{repo}/pulls/#{pull_request['number']}",
+                          data: { state: 'closed' }, request_method: :PATCH)
+    puts "Closed superseded pull request #{pull_request['html_url']}"
+    delete_branch(pull_request)
+  rescue GitHub::API::Error => e
+    opoo "Could not close superseded pull request #{pull_request['html_url']}: #{e.message}"
+  end
+
+  # Deletes a pull request's head branch. Failures only warn.
+  #
+  # @param pull_request [Hash] GitHub REST pull request object
+  # @return [void]
+  def delete_branch(pull_request)
+    head_repo = pull_request.dig('head', 'repo', 'full_name')
+    branch = pull_request.dig('head', 'ref')
+    return if head_repo.nil? # The fork it came from was deleted
+
+    # `open_rest` only sends `request_method` along with a request body, so send an empty one
+    GitHub::API.open_rest("#{GitHub::API_URL}/repos/#{head_repo}/git/refs/heads/#{branch}",
+                          data: {}, request_method: :DELETE)
+    puts "Deleted branch #{head_repo}:#{branch}"
+  rescue GitHub::API::Error => e
+    opoo "Could not delete branch #{head_repo}:#{branch}: #{e.message}"
   end
 
   # Get inputs
@@ -122,31 +170,22 @@ module Homebrew
 
   git '-C', brew_repo, 'apply', "#{__dir__}/bump-formula-pr.rb.patch" unless force.false?
 
-  # Do the livecheck stuff or not
+  # Work out which formulae to bump, to which version, and with which arguments
+  bumps = []
   if livecheck.false?
     # Change formula name to full name
-    formula = tap + '/' + formula if !tap.blank? && !formula.blank?
+    formula = tap + '/' + formula unless tap.blank?
 
     # Get info about formula
-    stable = Formula[formula].stable
-    is_git = stable.downloader.is_a? GitDownloadStrategy
+    loaded_formula = Formula[formula]
+    is_git = loaded_formula.stable.downloader.is_a? GitDownloadStrategy
 
     # Prepare tag and url
     tag = tag.delete_prefix 'refs/tags/'
     version = Version.parse tag
 
-    # Finally bump the formula
-    brew 'bump-formula-pr',
-         '--no-audit',
-         '--no-browse',
-         "--message=#{message}",
-         *("--fork-org=#{org}" unless org.blank?),
-         *("--no-fork" unless no_fork.false?),
-         *("--version=#{version}" unless is_git),
-         *("--tag=#{tag}" if is_git),
-         *("--revision=#{revision}" if is_git),
-         *("--force" unless force.false?),
-         formula
+    version_args = is_git ? ["--tag=#{tag}", "--revision=#{revision}"] : ["--version=#{version}"]
+    bumps << [loaded_formula, version.to_s, version_args]
   else
     # Support multiple formulae in input and change to full names if tap
     unless formula.blank?
@@ -170,50 +209,36 @@ module Homebrew
                        *("--tap=#{tap}" if !tap.blank? && formula.blank?),
                        *(formula unless formula.blank?)
            end
-    json = JSON.parse json
 
-    # Define error
-    err = nil
+    JSON.parse(json).each do |info|
+      next unless info['version'] # livecheck couldn't check this formula
 
-    # Loop over livecheck info
-    json.each do |info|
-      # Skip if there is no version field
-      next unless info['version']
-
-      # Get info about formula
-      formula = info['formula']
       version = info['version']['latest']
-
-      # Skip if a bump PR for this version is already open, since `brew bump-formula-pr`
-      # only warns about duplicates in non-official taps and then fails to push
-      # over the existing PR's branch
-      if force.false?
-        loaded_formula = Formulary.factory(formula)
-        open_prs = GitHub.fetch_pull_requests(loaded_formula.name, loaded_formula.tap.remote_repository, state: 'open', version: version)
-        unless open_prs.empty?
-          puts "Skipping #{formula}, open pull request exists: #{open_prs.map { |pr| pr['html_url'] }.join(' ')}"
-          next
-        end
-      end
-
-      begin
-        # Finally bump the formula
-        brew 'bump-formula-pr',
-             '--no-audit',
-             '--no-browse',
-             "--message=#{message}",
-             "--version=#{version}",
-             *("--fork-org=#{org}" unless org.blank?),
-             *("--no-fork" unless no_fork.false?),
-             *("--force" unless force.false?),
-             formula
-      rescue ErrorDuringExecution => e
-        # Continue execution on error, but save the exeception
-        err = e
-      end
+      bumps << [Formulary.factory(info['formula']), version, ["--version=#{version}"]]
     end
-
-    # Die if error occured
-    odie err if err
   end
+
+  # Bump each formula, carrying on past failures so one broken formula doesn't block the rest
+  failed = []
+  bumps.each do |loaded_formula, version, version_args|
+    puts "Processing formula: #{loaded_formula.full_name}, version: #{version}"
+
+    BumpPullRequests.bump(github: self, repo: loaded_formula.tap.remote_repository, name: loaded_formula.name,
+                          version:, force: !force.false?) do
+      brew 'bump-formula-pr',
+           '--no-audit',
+           '--no-browse',
+           "--message=#{message}",
+           *version_args,
+           *("--fork-org=#{org}" unless org.blank?),
+           *("--no-fork" unless no_fork.false?),
+           *("--force" unless force.false?),
+           loaded_formula.full_name
+    end
+  rescue ErrorDuringExecution, GitHub::API::Error => e
+    puts "Error bumping #{loaded_formula.full_name}: #{e.message}"
+    failed << loaded_formula.full_name
+  end
+
+  odie "Could not bump #{failed.join(', ')}, see the errors above" unless failed.empty?
 end

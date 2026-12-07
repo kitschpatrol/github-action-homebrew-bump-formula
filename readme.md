@@ -29,8 +29,10 @@ This is a fork of [dawidd6/action-homebrew-bump-formula](https://github.com/dawi
 
 Changes from the original version this fork was based on:
 
-- **Skip open pull requests**\
-  In livecheck mode, skip a formula when an open pull request already proposes the new version, instead of failing to push over its branch. Set `force` to turn this check off.
+- **One open pull request per formula**\
+  If an open pull request already proposes the new version, the Action skips the formula instead of failing to push over its branch, unless `force` is set. Once a newer version's pull request is open, the Action closes the formula's older bump pull requests from the same author with a "Superseded by #N" comment, and deletes their branches. If the bump fails, the older pull requests stay open. This applies in both modes.
+- **Failure summary**\
+  If any formula fails to bump, the Action still tries the rest, then fails with a list of the formulae that didn't bump.
 - **Formula-free taps**\
   When livecheck checks a whole tap that has no formulae, such as an empty or casks-only tap, warn and finish successfully.
 - **Homebrew compatibility**\
@@ -38,7 +40,7 @@ Changes from the original version this fork was based on:
 - **Pull request footer**\
   Credit this fork in the descriptions of the pull requests it opens.
 - **Development tooling**\
-  [Fork Tender](https://github.com/kitschpatrol/github-action-fork-tender) merges upstream changes. Releases get notes from `changelog.md`, and major version tags like `v11` follow the latest release. Integration tests run on pull requests that change the Action.
+  [Fork Tender](https://github.com/kitschpatrol/github-action-fork-tender) merges upstream changes. Releases get notes from `changelog.md`, and major version tags like `v11` follow the latest release. Unit tests cover pull request matching, and integration tests run on pull requests that change the Action.
 
 ## Getting started
 
@@ -193,6 +195,13 @@ Formulae using the git download strategy are exempt, as they are bumped by tag a
 ### Implementation notes
 
 The `package.json` is included simply to track metadata and run scripts.
+
+The Action runs `main.rb` with `brew ruby`. Pull request matching lives in `lib/bump_pull_requests.rb`. To run its tests:
+
+```sh
+brew install-bundler-gems --add-groups=formula_test
+brew ruby test/bump_pull_requests_test.rb
+```
 
 ## Maintainers
 

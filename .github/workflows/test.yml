@@ -6,6 +6,8 @@ on:
     paths:
       - action.yml
       - main.rb
+      - lib/**
+      - test/**
       - bump-formula-pr.rb.patch
       - .github/workflows/test.yml
 
@@ -17,7 +19,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Add Homebrew to PATH
+        run: echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+
+      # Homebrew keeps minitest in an optional gem group
+      - name: Install minitest
+        run: brew install-bundler-gems --add-groups=formula_test
+
+      - name: Run unit tests
+        run: brew ruby test/bump_pull_requests_test.rb
   cleanup:
+    needs:
+      - unit
     runs-on: ubuntu-latest
     steps:
       - name: Delete stale bump branches and close PRs
@@ -29,7 +51,7 @@ jobs:
             if [ -n "$pr_number" ]; then
               gh pr close "$pr_number" --repo ${{github.repository}} --delete-branch
             else
-              gh api -X DELETE repos/${{github.repository}}/git/refs/heads/$branch
+              gh api -X DELETE "repos/${{github.repository}}/git/refs/heads/$branch"
             fi
           done
   test:
@@ -53,7 +75,8 @@ jobs:
           persist-credentials: false
 
       - name: Test
-        uses: ./
+        # actionlint doesn't accept the `$/` form yet: https://github.com/rhysd/actionlint/issues/711
+        uses: ./ # zizmor: ignore[self-repository]
         with:
           token: ${{secrets.PERSONAL_ACCESS_TOKEN}}
           tap: ${{github.repository}}
@@ -77,7 +100,7 @@ jobs:
             if [ -n "$pr_number" ]; then
               gh pr close "$pr_number" --repo ${{github.repository}} --delete-branch
             else
-              gh api -X DELETE repos/${{github.repository}}/git/refs/heads/$branch
+              gh api -X DELETE "repos/${{github.repository}}/git/refs/heads/$branch"
             fi
           done
   test-livecheck-formula:
@@ -94,7 +117,8 @@ jobs:
           persist-credentials: false
 
       - name: Test
-        uses: ./
+        # actionlint doesn't accept the `$/` form yet: https://github.com/rhysd/actionlint/issues/711
+        uses: ./ # zizmor: ignore[self-repository]
         with:
           token: ${{secrets.PERSONAL_ACCESS_TOKEN}}
           message: test
@@ -121,7 +145,7 @@ jobs:
             if [ -n "$pr_number" ]; then
               gh pr close "$pr_number" --repo ${{github.repository}} --delete-branch
             else
-              gh api -X DELETE repos/${{github.repository}}/git/refs/heads/$branch
+              gh api -X DELETE "repos/${{github.repository}}/git/refs/heads/$branch"
             fi
           done
   test-livecheck-tap:
@@ -138,7 +162,8 @@ jobs:
           persist-credentials: false
 
       - name: Test
-        uses: ./
+        # actionlint doesn't accept the `$/` form yet: https://github.com/rhysd/actionlint/issues/711
+        uses: ./ # zizmor: ignore[self-repository]
         with:
           token: ${{secrets.PERSONAL_ACCESS_TOKEN}}
           message: |
