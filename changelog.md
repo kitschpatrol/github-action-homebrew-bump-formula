@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Entries are drafted with LLM assistance via [Chagent](https://github.com/kitschpatrol/chagent).
 
+## [11.1.0] - 2026-12-07
+
+### Added
+
+- Once a replacement bump pull request opens, add a `Superseded by #N` comment to the same author's previous bump pull requests for that formula, close them, and delete their branches.
+
+### Fixed
+
+- Prevent duplicate bump failures by matching open pull requests against Homebrew's bump branch for the formula and version. Skip duplicates in release-triggered and livecheck runs unless `force` is set.
+- Continue processing formulae after a GitHub pull request lookup fails, log each bump error, and list all failed formulae in the final error.
+
+### Documentation
+
+- Reorganize the fork's README, add a scheduled livecheck quickstart with tap trust, token, and concurrency guidance, and refresh the workflow examples to use `v11` and show `tap_url` for custom tap URLs.
+- Document duplicate bump detection, superseded pull request cleanup, and failure summaries in the README, and add commands for running the unit tests locally.
+- Align the package description with the README and update the README, package metadata, and MIT license notice to credit fork maintainer Eric Mika and original author Dawid Dziurla.
+
+### Maintenance
+
+- Add unit tests for bump pull request matching and cleanup decisions, run them before the integration tests, and trigger the test workflow on changes to the helper or tests.
+- Quote branch names during integration test cleanup and annotate local action calls for `zizmor`.
+- Refresh pnpm and `chagent`, and update the GitHub Actions for upstream merges, release notes, release publishing, and repository metadata.
+
 ## [11.0.0] - 2026-11-23
 
 ### Fixed
@@ -532,3 +555,4 @@ Entries are drafted with LLM assistance via [Chagent](https://github.com/kitschp
 [10.0.1]: https://github.com/kitschpatrol/github-action-homebrew-bump-formula/compare/v10.0.0...v10.0.1
 [10.0.2]: https://github.com/kitschpatrol/github-action-homebrew-bump-formula/compare/v10.0.1...v10.0.2
 [11.0.0]: https://github.com/kitschpatrol/github-action-homebrew-bump-formula/compare/v10.0.2...v11.0.0
+[11.1.0]: https://github.com/kitschpatrol/github-action-homebrew-bump-formula/compare/v11.0.0...v11.1.0

@@ -1,6 +1,6 @@
 {
 	"name": "github-action-homebrew-bump-formula",
-	"version": "11.0.0",
+	"version": "11.1.0",
 	"private": true,
 	"description": "GitHub Action to bump Homebrew formulae on new releases.",
 	"keywords": [
