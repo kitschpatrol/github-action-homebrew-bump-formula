@@ -2,7 +2,7 @@
 	"name": "github-action-homebrew-bump-formula",
 	"version": "11.0.0",
 	"private": true,
-	"description": "A GitHub Action to easily bump a Homebrew formula on new release.",
+	"description": "GitHub Action to bump Homebrew formulae on new releases.",
 	"keywords": [
 		"github-action",
 		"action",
@@ -16,13 +16,14 @@
 	},
 	"license": "MIT",
 	"author": {
-		"name": "Dawid Dziurla"
+		"name": "Eric Mika",
+		"email": "eric@ericmika.com",
+		"url": "https://ericmika.com"
 	},
 	"contributors": [
 		{
-			"name": "Eric Mika",
-			"email": "eric@ericmika.com",
-			"url": "https://ericmika.com"
+			"name": "Dawid Dziurla",
+			"url": "https://github.com/dawidd6"
 		}
 	],
 	"sideEffects": false,
@@ -34,13 +35,13 @@
 		"release": "bumpp --commit 'Release: %s' --all --execute 'chagent' && ./scripts/sync-major-tag.sh"
 	},
 	"devDependencies": {
-		"@kitschpatrol/chagent": "^0.8.0",
+		"@kitschpatrol/chagent": "^0.9.0",
 		"@kitschpatrol/mdat-config": "^8.15.0",
 		"@kitschpatrol/prettier-config": "^8.15.0",
 		"bumpp": "^12.3.0",
 		"shx": "^0.4.0"
 	},
-	"packageManager": "pnpm@12.21.0",
+	"packageManager": "pnpm@12.26.0",
 	"engines": {
 		"node": ">=22.0.0"
 	}

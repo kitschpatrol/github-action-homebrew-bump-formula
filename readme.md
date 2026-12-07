@@ -1,3 +1,9 @@
+<!-- title -->
+
+# github-action-homebrew-bump-formula
+
+<!-- /title -->
+
 <!-- badges({ githubRelease: true }) -->
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/license/mit)
@@ -5,23 +11,73 @@
 
 <!-- /badges -->
 
-Fork of [dawidd6/action-homebrew-bump-formula](https://github.com/dawidd6/action-homebrew-bump-formula).
+<!-- short-description -->
 
-The `package.json` is included simply to track metadata and run scripts.
+**GitHub Action to bump Homebrew formulae on new releases.**
 
-Original readme below:
+<!-- /short-description -->
 
----
+## Overview
 
-# Homebrew bump formula GitHub Action
-
-An action that wraps `brew bump-formula-pr` to ease the process of updating the formula on new project releases.
+An action that wraps [`brew bump-formula-pr`](https://docs.brew.sh/Manpage#bump-formula-pr-options-formula) to ease the process of updating the formula on new project releases. It can also run on a schedule, using [`brew livecheck`](https://docs.brew.sh/Brew-Livecheck) to find and bump outdated formulae.
 
 Works on Ubuntu and macOS runners.
 
-## Usage
+This is a fork of [dawidd6/action-homebrew-bump-formula](https://github.com/dawidd6/action-homebrew-bump-formula) by [Dawid Dziurla](https://github.com/dawidd6).
 
-One should use the [Personal Access Token](https://github.com/settings/tokens/new?scopes=public_repo,workflow) for `token` input to this Action, not the default `GITHUB_TOKEN`, because `brew bump-formula-pr` creates a fork of the formula's tap repository (if needed) and then creates a pull request.
+## Fork changes
+
+Changes from the original version this fork was based on:
+
+- **Skip open pull requests**\
+  In livecheck mode, skip a formula when an open pull request already proposes the new version, instead of failing to push over its branch. Set `force` to turn this check off.
+- **Formula-free taps**\
+  When livecheck checks a whole tap that has no formulae, such as an empty or casks-only tap, warn and finish successfully.
+- **Homebrew compatibility**\
+  Run Homebrew and Git commands through `SystemCommand.safe_system`, for Homebrew versions that removed the global `safe_system` helper.
+- **Pull request footer**\
+  Credit this fork in the descriptions of the pull requests it opens.
+- **Development tooling**\
+  [Fork Tender](https://github.com/kitschpatrol/github-action-fork-tender) merges upstream changes. Releases get notes from `changelog.md`, and major version tags like `v11` follow the latest release. Integration tests run on pull requests that change the Action.
+
+## Getting started
+
+To keep a tap's formulae up to date, add a scheduled workflow to the tap repository's `.github/workflows` directory:
+
+```yaml
+name: Bump Homebrew Formulae
+
+on:
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency: bump-formulae
+
+jobs:
+  bump-formulae:
+    runs-on: macos-latest
+    steps:
+      - name: Trust tap
+        run: brew trust USER/REPO
+
+      - name: Bump formulae
+        uses: kitschpatrol/github-action-homebrew-bump-formula@v11
+        with:
+          token: ${{ secrets.TOKEN }}
+          tap: USER/REPO
+          livecheck: true
+```
+
+Since Homebrew 6.0.0, commands that load formulae from a non-official tap fail until the tap is trusted, so the workflow trusts it first. See [Tap Trust](https://docs.brew.sh/Tap-Trust).
+
+One should use the [Personal Access Token](https://github.com/settings/tokens/new?scopes=public_repo,workflow) for `token` input to this Action, not the default `GITHUB_TOKEN`, because `brew bump-formula-pr` creates a fork of the formula's tap repository (if needed) and then creates a pull request. The workflow's own `GITHUB_TOKEN` isn't used, so it needs no permissions.
+
+The `concurrency` group stops a manual run from overlapping a scheduled one, which would push the same branch twice.
+
+## Usage
 
 > There are two ways to use this Action.
 
@@ -42,11 +98,11 @@ on:
   #     - "*"
 ```
 
-The Action will extract all needed informations by itself, you just need to specify the following step in your workflow:
+The Action will extract all needed information by itself, you just need to specify the following step in your workflow:
 
 ```yaml
 - name: Update Homebrew formula
-  uses: dawidd6/action-homebrew-bump-formula@<REF>
+  uses: kitschpatrol/github-action-homebrew-bump-formula@v11
   with:
     # Required, custom GitHub access token with the 'public_repo' and 'workflow' scopes
     token: ${{secrets.TOKEN}}
@@ -62,6 +118,8 @@ The Action will extract all needed informations by itself, you just need to spec
     no_fork: false
     # Optional, defaults to homebrew/core
     tap: USER/REPO
+    # Optional, tap repository URL, if it isn't named USER/homebrew-REPO or isn't hosted on GitHub
+    tap_url: https://example.com/tap.git
     # Optional, defaults to the tap's default branch
     branch: BRANCH
     # Formula name, required
@@ -84,7 +142,7 @@ If there are no outdated formulae, the Action will just exit.
 
 ```yaml
 - name: Update Homebrew formula
-  uses: dawidd6/action-homebrew-bump-formula@<REF>
+  uses: kitschpatrol/github-action-homebrew-bump-formula@v11
   with:
     # Required, custom personal GitHub access token with only the 'public_repo' scope enabled
     token: ${{secrets.CUSTOM_PERSONAL_ACCESS_TOKEN}}
@@ -106,7 +164,7 @@ If there are no outdated formulae, the Action will just exit.
     livecheck: true
 ```
 
-If only `tap` input is provided, all formulae in given tap will be checked and bumped if needed.
+If only `tap` input is provided, all formulae in the given tap will be checked and bumped if needed.
 
 ## Requirements
 
@@ -116,15 +174,36 @@ Formulae using the git download strategy are exempt, as they are bumped by tag a
 
 ## Examples
 
+- <https://github.com/kitschpatrol/homebrew-tap/blob/main/.github/workflows/bump-formulas.yml>
 - <https://github.com/dawidd6/action-homebrew-bump-formula/blob/master/.github/workflows/test.yml>
 - <https://github.com/dawidd6/ba-bump/blob/master/.github/workflows/bump.yml>
 - <https://github.com/ablinov/declutter/blob/master/.github/workflows/bump_homebrew_formula.yml>
 - <https://github.com/jesseduffield/lazygit/blob/master/.github/workflows/ci.yml>
 - <https://github.com/stephan-hesselmann-by/homebrew-BlueYonder/blob/master/.github/workflows/update-tap.yml>
 - <https://github.com/crunchtime-ali/brew-formula-updater/blob/master/.github/workflows/main.yml>
-- <https://github.com/asciidoc/asciidoc-py3/blob/master/.github/workflows/release.yml>
+- <https://github.com/asciidoc-py/asciidoc-py/blob/main/.github/workflows/release.yml>
 - <https://github.com/bow-swift/nef/blob/master/.github/workflows/bump-formula.yml>
-- <https://github.com/dandavison/delta/blob/master/.github/workflows/cd.yml>
+- <https://github.com/dandavison/delta/blob/main/.github/workflows/cd.yml>
 - <https://github.com/GitTools/GitVersion/blob/main/.github/workflows/homebrew.yml>
 - <https://github.com/wormi4ok/evernote2md/blob/master/.github/workflows/publish.yml>
-- <https://github.com/cloudskiff/driftctl/blob/main/.github/workflows/homebrew.yml>
+- <https://github.com/snyk/driftctl/blob/main/.github/workflows/homebrew.yml>
+
+## Background
+
+### Implementation notes
+
+The `package.json` is included simply to track metadata and run scripts.
+
+## Maintainers
+
+[kitschpatrol](https://github.com/kitschpatrol)
+
+## Acknowledgments
+
+Thanks to [Dawid Dziurla](https://github.com/dawidd6) and contributors for the original [action-homebrew-bump-formula](https://github.com/dawidd6/action-homebrew-bump-formula).
+
+## License
+
+[MIT](license.txt) © Dawid Dziurla (Original action)
+
+[MIT](license.txt) © [Eric Mika](https://ericmika.com) (Fork changes)
